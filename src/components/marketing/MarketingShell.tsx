@@ -23,9 +23,12 @@ export function MarketingShell({
         <BrandLogo className={styles.logo} height={36} />
         <nav className={styles.nav}>
           {!loading && user ? (
-            <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/dashboard">
-              Dashboard
-            </Link>
+            // Signed in on /signup means there is no page to manage yet.
+            active === "signup" ? null : (
+              <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/dashboard">
+                Dashboard
+              </Link>
+            )
           ) : (
             <>
               <Link

@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import type { User } from "firebase/auth";
-import { refreshVerification, resendVerification } from "@/lib/firebase/auth";
+import {
+  logOut,
+  refreshVerification,
+  resendVerification,
+} from "@/lib/firebase/auth";
 import { authErrorMessage } from "@/lib/firebase/authErrors";
 import styles from "@/app/auth.module.css";
 
@@ -66,6 +70,18 @@ export function VerifyEmailNotice({ user, onVerified }: Props) {
       >
         {sent ? "Link sent" : "Resend link"}
       </button>
+
+      <p className={styles.footer}>
+        Wrong email?{" "}
+        <button
+          type="button"
+          className={styles.linkBtn}
+          disabled={busy}
+          onClick={() => void run(logOut)}
+        >
+          Log out
+        </button>
+      </p>
     </div>
   );
 }

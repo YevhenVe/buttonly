@@ -13,6 +13,7 @@ import {
   reauthenticateWithPopup,
   deleteUser,
   signOut,
+  updateProfile,
   type User,
 } from "firebase/auth";
 import { errorCode } from "./authErrors";
@@ -28,14 +29,19 @@ function requireAuth() {
  * Creates the account and mails a confirmation link. The public handle is
  * claimed separately, once the address is confirmed — Firestore rules
  * reject the claim until then, which is what blocks scripted sign-ups.
+ * The wanted handle is kept as displayName, so the claim step can offer it
+ * after a reload, in another tab or on another device.
  */
 export async function signUpWithEmail(
   email: string,
   password: string,
+  username: string,
 ): Promise<User> {
   const auth = requireAuth();
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await sendEmailVerification(cred.user);
+  // Best-effort: without it the user just types the name again.
+  await updateProfile(cred.user, { displayName: username }).catch(() => {});
   return cred.user;
 }
 

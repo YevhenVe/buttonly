@@ -2,8 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // A session lasts 7 days at most (MAX_SESSION_MS in src/lib/session.ts).
+    // auth_time is the real sign-in time; token refreshes do not move it.
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null
+        && request.time.toMillis() - request.auth.token.auth_time * 1000
+          < 7 * 24 * 60 * 60 * 1000;
     }
 
     function isOwner(uid) {
@@ -24,7 +28,8 @@ service cloud.firestore {
         && !(name in [
           'login', 'signup', 'dashboard', 'admin', 'api', 'settings',
           'account', 'auth', 'u', 'app', 'www', 'static', 'public',
-          'assets', 'favicon', 'robots', 'sitemap', 'next', '_next'
+          'assets', 'favicon', 'robots', 'sitemap', 'next', '_next',
+          'terms', 'privacy'
         ]);
     }
 
@@ -52,6 +57,17 @@ service cloud.firestore {
         && withinSize(d.background.get('imageDataUrl', null), 800000);
     }
 
+    // Terms + Privacy acceptance recorded at sign-up.
+    function validConsent(c) {
+      return c is map
+        && c.keys().hasOnly(['version', 'acceptedAt'])
+        && c.keys().hasAll(['version', 'acceptedAt'])
+        && c.version is string
+        && c.version.size() > 0
+        && c.version.size() <= 20
+        && c.acceptedAt is number;
+    }
+
     // /usernames/{username} → { uid, createdAt }
     // Used to reserve a unique public handle.
     match /usernames/{username} {
@@ -65,7 +81,11 @@ service cloud.firestore {
         && request.resource.data.uid is string
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt is number
-        && validUsername(username);
+        && validUsername(username)
+        // One handle per account: claimed together with the first page.
+        && !exists(/databases/$(database)/documents/pages/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/pages/$(request.auth.uid))
+          .data.username == username;
 
       // No transfers / edits once claimed
       allow update, delete: if false;
@@ -78,14 +98,21 @@ service cloud.firestore {
 
       allow create: if isOwner(uid)
         && verified()
-        && validPage(request.resource.data);
+        && validPage(request.resource.data)
+        && validConsent(request.resource.data.get('consent', null))
+        // The handle must belong to this account.
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+          .data.uid == uid;
 
       // Editing is not gated on verified(): the handle is already claimed
       // and immutable, and the payload stays bounded by validPage().
       allow update: if isOwner(uid)
         && validPage(request.resource.data)
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.username == resource.data.username;
+        && request.resource.data.username == resource.data.username
+        // The recorded consent cannot be rewritten (absent on old pages).
+        && request.resource.data.get('consent', null)
+          == resource.data.get('consent', null);
 
       allow delete: if isOwner(uid);
     }

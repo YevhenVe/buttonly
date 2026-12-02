@@ -1,12 +1,24 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { User } from "firebase/auth";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
+import {
+  logOut,
+  refreshVerification,
+  signInWithGoogle,
+  signUpWithEmail,
+  usesPassword,
+} from "@/lib/firebase/auth";
+import { TERMS_VERSION } from "@/lib/legal";
 import { authErrorMessage } from "@/lib/firebase/authErrors";
 import { claimUsernameAndCreatePage, userHasPage } from "@/lib/firebase/pages";
-import { normalizeUsername, usernameError } from "@/lib/validation";
+import {
+  isValidUsername,
+  normalizeUsername,
+  usernameError,
+} from "@/lib/validation";
 import { useAuth } from "@/context/AuthProvider";
 import { FirebaseMissing } from "@/components/ui/FirebaseMissing";
 import { VerifyEmailNotice } from "@/components/auth/VerifyEmailNotice";
@@ -40,26 +52,67 @@ function GoogleGlyph() {
   );
 }
 
+async function claimPage(user: User, name: string, acceptedAt?: number) {
+  // A page reload updates user.emailVerified but keeps the old token, and
+  // Firestore rules read the token.
+  if (!(await refreshVerification(user))) {
+    throw new Error("Confirm your email first, then try again.");
+  }
+  await claimUsernameAndCreatePage(user.uid, name, acceptedAt);
+}
+
 export default function SignupPage() {
   const { user, loading, configured } = useAuth();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [username, setUsername] = useState("");
+  // null until edited here; then the name chosen at sign-up is offered.
+  const [typedName, setUsername] = useState<string | null>(null);
+  const savedName = user?.displayName ?? "";
+  // A Google account's real name is not a handle, so it is not offered.
+  const username = typedName ?? (isValidUsername(savedName) ? savedName : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   // Set by VerifyEmailNotice: reload() mutates the same User object, so the
   // context alone never re-renders this page.
   const [verified, setVerified] = useState(false);
+  const [autoFailed, setAutoFailed] = useState(false);
+  const claimingRef = useRef<string | null>(null);
+
+  // Our email form saves the name only after the consent checkbox, so once
+  // the email is confirmed nothing is left to ask. Not when the terms have
+  // changed since then, and not for Google-only accounts.
+  const createdAt = Date.parse(user?.metadata.creationTime ?? "");
+  const autoName =
+    user &&
+    (user.emailVerified || verified) &&
+    !autoFailed &&
+    usesPassword(user) &&
+    isValidUsername(savedName) &&
+    createdAt >= Date.parse(TERMS_VERSION)
+      ? savedName
+      : null;
 
   useEffect(() => {
     if (loading || !user) return;
-    void userHasPage(user.uid).then((has) => {
-      if (has) router.replace("/dashboard");
+    const finish = async () => {
+      if (await userHasPage(user.uid)) {
+        router.replace("/dashboard");
+        return;
+      }
+      if (!autoName || claimingRef.current === user.uid) return;
+      claimingRef.current = user.uid;
+      await claimPage(user, autoName, createdAt);
+      router.replace("/dashboard");
+    };
+    finish().catch((err: unknown) => {
+      claimingRef.current = null;
+      setError(authErrorMessage(err));
+      setAutoFailed(true);
     });
-  }, [user, loading, router]);
+  }, [user, loading, router, autoName, createdAt]);
 
   if (!configured) return <FirebaseMissing />;
 
@@ -75,12 +128,12 @@ export default function SignupPage() {
       if (user) {
         const unameErr = usernameError(username);
         if (unameErr) throw new Error(unameErr);
-        await claimUsernameAndCreatePage(user.uid, normalizeUsername(username));
+        await claimPage(user, normalizeUsername(username));
         router.replace("/dashboard");
         return;
       }
       // Username is validated again after confirmation, before the claim.
-      await signUpWithEmail(email, password);
+      await signUpWithEmail(email, password, normalizeUsername(username));
     } catch (err: unknown) {
       setError(authErrorMessage(err));
     } finally {
@@ -112,6 +165,8 @@ export default function SignupPage() {
       <div className={`${shell.panel} ${shell.panelNarrow}`}>
         {user && !user.emailVerified && !verified ? (
           <VerifyEmailNotice user={user} onVerified={() => setVerified(true)} />
+        ) : autoName ? (
+          <p role="status">Setting up your page…</p>
         ) : (
           <form className={styles.card} onSubmit={(e) => void onSubmit(e)}>
             <h1>{hasAccount ? "Choose a username" : "Create your page"}</h1>
@@ -194,7 +249,31 @@ export default function SignupPage() {
             ) : null}
 
             <p className={styles.footer}>
-              Already have an account? <Link href="/login">Log in</Link>
+              {hasAccount ? (
+                <>
+                  Not you?{" "}
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    disabled={busy}
+                    onClick={() => {
+                      // The next account starts over: own email, own consent.
+                      setVerified(false);
+                      setAgreed(false);
+                      setUsername(null);
+                      setAutoFailed(false);
+                      setError(null);
+                      void logOut();
+                    }}
+                  >
+                    Log out
+                  </button>
+                </>
+              ) : (
+                <>
+                  Already have an account? <Link href="/login">Log in</Link>
+                </>
+              )}
             </p>
           </form>
         )}
