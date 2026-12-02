@@ -10,6 +10,7 @@ import { normalizeUsername, usernameError } from "@/lib/validation";
 import { useAuth } from "@/context/AuthProvider";
 import { FirebaseMissing } from "@/components/ui/FirebaseMissing";
 import { VerifyEmailNotice } from "@/components/auth/VerifyEmailNotice";
+import { ConsentCheckbox } from "@/components/legal/ConsentCheckbox";
 import {
   MarketingShell,
   marketingStyles as shell,
@@ -48,6 +49,7 @@ export default function SignupPage() {
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   // Set by VerifyEmailNotice: reload() mutates the same User object, so the
   // context alone never re-renders this page.
   const [verified, setVerified] = useState(false);
@@ -66,6 +68,7 @@ export default function SignupPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!agreed) return;
     setBusy(true);
     setError(null);
     try {
@@ -86,6 +89,7 @@ export default function SignupPage() {
   };
 
   const onGoogle = async () => {
+    if (!agreed) return;
     setBusy(true);
     setError(null);
     try {
@@ -154,7 +158,7 @@ export default function SignupPage() {
                     type="password"
                     autoComplete="new-password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
@@ -162,9 +166,15 @@ export default function SignupPage() {
               </>
             ) : null}
 
+            <ConsentCheckbox checked={agreed} onChange={setAgreed} />
+
             {error ? <p className={styles.error}>{error}</p> : null}
 
-            <button className={styles.btn} type="submit" disabled={busy}>
+            <button
+              className={styles.btn}
+              type="submit"
+              disabled={busy || !agreed}
+            >
               {busy ? "Working…" : hasAccount ? "Continue" : "Sign up"}
             </button>
 
@@ -174,7 +184,7 @@ export default function SignupPage() {
                 <button
                   type="button"
                   className={`${styles.btn} ${styles.btnGoogle}`}
-                  disabled={busy}
+                  disabled={busy || !agreed}
                   onClick={() => void onGoogle()}
                 >
                   <GoogleGlyph />

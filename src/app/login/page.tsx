@@ -3,11 +3,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithEmail, signInWithGoogle } from "@/lib/firebase/auth";
+import {
+  sendPasswordReset,
+  signInWithEmail,
+  signInWithGoogle,
+} from "@/lib/firebase/auth";
 import { authErrorMessage } from "@/lib/firebase/authErrors";
 import { userHasPage } from "@/lib/firebase/pages";
+import {
+  clearLoginFailures,
+  formatCountdown,
+  loginLockSeconds,
+  recordLoginFailure,
+  useLoginLock,
+} from "@/lib/loginThrottle";
 import { useAuth } from "@/context/AuthProvider";
 import { FirebaseMissing } from "@/components/ui/FirebaseMissing";
+import { LegalLinks } from "@/components/legal/ConsentCheckbox";
 import {
   MarketingShell,
   marketingStyles as shell,
@@ -43,6 +55,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const lockSeconds = useLoginLock();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -53,11 +67,35 @@ export default function LoginPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loginLockSeconds() > 0) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await signInWithEmail(email, password);
+      clearLoginFailures();
       router.replace("/dashboard");
+    } catch (err: unknown) {
+      recordLoginFailure(err);
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onForgot = async () => {
+    setError(null);
+    setNotice(null);
+    if (!email.trim()) {
+      setError("Enter your email above first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendPasswordReset(email.trim());
+      setNotice(
+        "If an account exists for this email, we sent a link to reset the password.",
+      );
     } catch (err: unknown) {
       setError(authErrorMessage(err));
     } finally {
@@ -116,9 +154,38 @@ export default function LoginPage() {
             />
           </div>
 
-          {error ? <p className={styles.error}>{error}</p> : null}
+          <p className={styles.footer}>
+            <button
+              type="button"
+              className={styles.linkBtn}
+              disabled={busy}
+              onClick={() => void onForgot()}
+            >
+              Forgot password?
+            </button>
+          </p>
 
-          <button className={styles.btn} type="submit" disabled={busy}>
+          {lockSeconds > 0 ? (
+            <p className={styles.error}>
+              Too many wrong attempts. Try again in{" "}
+              {formatCountdown(lockSeconds)}.
+            </p>
+          ) : error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p className={styles.notice} role="status">
+              {notice}
+            </p>
+          ) : null}
+
+          <button
+            className={styles.btn}
+            type="submit"
+            disabled={busy || lockSeconds > 0}
+          >
             {busy ? "Signing in…" : "Log in"}
           </button>
 
@@ -133,6 +200,10 @@ export default function LoginPage() {
             <GoogleGlyph />
             Continue with Google
           </button>
+
+          <p className={styles.notice}>
+            By continuing, you agree to the <LegalLinks />.
+          </p>
 
           <p className={styles.footer}>
             No account? <Link href="/signup">Sign up</Link>

@@ -3,6 +3,7 @@
 import { useState, type MouseEvent } from "react";
 import { LiquidGlass } from "simple-liquid-glass";
 import { faviconUrlFromLink } from "@/lib/icons";
+import { safeHref } from "@/lib/validation";
 import styles from "./PublicPage.module.css";
 
 /** Liquid glass material for a link button (simple-liquid-glass). */
@@ -46,17 +47,23 @@ export function LinkButton({
   preview?: boolean;
   glass?: LinkButtonGlass;
 }) {
-  const resolved = iconUrl || faviconUrlFromLink(url);
+  // Never trust stored URLs: only http(s) may become a link or an icon.
+  const href = safeHref(url);
+  const resolved = safeHref(iconUrl) ?? faviconUrlFromLink(url);
   const [failed, setFailed] = useState(false);
   const [showWarning, setShowWarning] = useState(false);
 
   const openLink = () => {
-    if (preview) return;
-    window.open(url, "_blank", "noopener,noreferrer");
+    if (preview || !href) return;
+    window.open(href, "_blank", "noopener,noreferrer");
     setShowWarning(false);
   };
 
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!href) {
+      e.preventDefault();
+      return;
+    }
     if (!is18Plus) return;
     e.preventDefault();
     if (preview) {
@@ -69,7 +76,8 @@ export function LinkButton({
   const anchor = (
     <a
       className={`${styles.linkButton} ${is18Plus ? styles.linkButtonAdult : ""} ${glass ? styles.linkButtonGlass : ""}`}
-      href={url}
+      href={href ?? undefined}
+      aria-disabled={href ? undefined : true}
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
