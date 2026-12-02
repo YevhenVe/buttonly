@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { SessionTimeout } from "@/components/auth/SessionTimeout";
 import { DraftRestore } from "@/components/editor/DraftRestore";
@@ -68,9 +69,17 @@ function SaveControls() {
 }
 
 function DashboardInner() {
-  const { page, loading, isDirty } = usePageEditor();
+  const { page, loading, isDirty, saveError } = usePageEditor();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("profile");
   const [copied, setCopied] = useState(false);
+
+  // Sign-up is not finished: /signup shows the step that is left. A failed
+  // load also has no page but sets saveError, and must not redirect.
+  const unfinished = !loading && !page && !saveError;
+  useEffect(() => {
+    if (unfinished) router.replace("/signup");
+  }, [unfinished, router]);
 
   const publicPath = page ? `/${page.username}` : null;
 
@@ -85,6 +94,15 @@ function DashboardInner() {
       /* ignore */
     }
   };
+
+  // Nothing of the dashboard is shown until we know there is a page.
+  if (loading || unfinished) {
+    return (
+      <div className="center-screen">
+        <p>Loading…</p>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.shell}>
@@ -146,12 +164,10 @@ function DashboardInner() {
 
         {/* Row 2: editor stack + phone, same top edge */}
         <div className={styles.panel}>
-          {loading ? (
-            <p className={styles.muted}>Loading your page…</p>
-          ) : !page ? (
+          {!page ? (
             <div className={styles.missingPage}>
-              <p>No page found for this account.</p>
-              <Link href="/signup">Claim a username</Link>
+              <p>Could not load your page. Reload to try again.</p>
+              <p className={styles.muted}>{saveError}</p>
             </div>
           ) : (
             <>

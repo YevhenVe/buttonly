@@ -21,6 +21,8 @@ export const RESERVED_USERNAMES = new Set([
   "sitemap",
   "next",
   "_next",
+  "terms",
+  "privacy",
 ]);
 
 export function normalizeUsername(value: string): string {

@@ -39,13 +39,14 @@ export function pageContentKey(page: PageDocument): string {
 export async function claimUsernameAndCreatePage(
   uid: string,
   username: string,
+  acceptedAt = Date.now(),
 ): Promise<PageDocument> {
   const db = requireDb();
   const uname = normalizeUsername(username);
   // Only reachable after the sign-up consent checkbox; recorded as proof.
   const page: PageDocument = {
     ...createDefaultPage(uid, uname),
-    consent: { version: TERMS_VERSION, acceptedAt: Date.now() },
+    consent: { version: TERMS_VERSION, acceptedAt },
   };
 
   await runTransaction(db, async (tx) => {
