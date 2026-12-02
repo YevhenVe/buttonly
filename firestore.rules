@@ -39,7 +39,7 @@ service cloud.firestore {
       return d.keys().hasOnly([
           'uid', 'username', 'updatedAt', 'is18Plus', 'qrCodeEnabled',
           'profile', 'theme', 'background', 'buttonStyle',
-          'groupTitleStyle', 'groups', 'share', 'shareEnabled'
+          'groupTitleStyle', 'groups', 'share', 'shareEnabled', 'consent'
         ])
         && d.keys().hasAll(['uid', 'username', 'profile', 'background'])
         && d.uid == request.auth.uid

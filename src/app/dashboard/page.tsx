@@ -3,12 +3,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AuthGuard } from "@/components/auth/AuthGuard";
+import { SessionTimeout } from "@/components/auth/SessionTimeout";
+import { DraftRestore } from "@/components/editor/DraftRestore";
 import { PageEditorProvider, usePageEditor } from "@/context/PageEditorProvider";
 import { DashboardThemeProvider } from "@/context/DashboardThemeProvider";
 import { DashboardThemeToggle } from "@/components/dashboard/DashboardThemeToggle";
 import { AvatarEditor } from "@/components/editor/AvatarEditor";
 import { DescriptionEditor } from "@/components/editor/DescriptionEditor";
 import { AgeRestrictedToggle } from "@/components/editor/AgeRestrictedToggle";
+import { DeleteAccount } from "@/components/editor/DeleteAccount";
 import { BackgroundEditor } from "@/components/editor/BackgroundEditor";
 import { ButtonRadiusSlider } from "@/components/editor/ButtonRadiusSlider";
 import { GroupsEditor } from "@/components/editor/GroupsEditor";
@@ -16,6 +19,7 @@ import { ShareEditor } from "@/components/editor/ShareEditor";
 import { LivePreview } from "@/components/editor/LivePreview";
 import { BrandLogo } from "@/components/BrandLogo";
 import { logOut } from "@/lib/firebase/auth";
+import { clearDraft } from "@/lib/session";
 import styles from "./dashboard.module.css";
 
 type Tab = "profile" | "appearance" | "links" | "share";
@@ -112,7 +116,8 @@ function DashboardInner() {
                   );
                   if (!ok) return;
                 }
-                void logOut();
+                // Confirmed above: the draft is dropped on purpose.
+                void logOut().then(clearDraft);
               }}
             >
               Log out
@@ -155,6 +160,7 @@ function DashboardInner() {
                   <AvatarEditor />
                   <DescriptionEditor />
                   <AgeRestrictedToggle />
+                  <DeleteAccount />
                 </div>
               ) : null}
               {tab === "appearance" ? (
@@ -183,6 +189,8 @@ export default function DashboardPage() {
       <DashboardThemeProvider>
         <PageEditorProvider>
           <DashboardInner />
+          <DraftRestore />
+          <SessionTimeout />
         </PageEditorProvider>
       </DashboardThemeProvider>
     </AuthGuard>

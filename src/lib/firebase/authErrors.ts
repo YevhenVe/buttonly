@@ -1,4 +1,4 @@
-function errorCode(err: unknown): string {
+export function errorCode(err: unknown): string {
   if (err && typeof err === "object" && "code" in err) {
     return String((err as { code?: string }).code);
   }
@@ -25,7 +25,11 @@ export function authErrorMessage(err: unknown): string {
     case "auth/invalid-email":
       return "Enter a valid email address.";
     case "auth/weak-password":
-      return "Password must be at least 6 characters.";
+    case "auth/password-does-not-meet-requirements":
+      return "Password must be at least 8 characters.";
+    case "auth/expired-action-code":
+    case "auth/invalid-action-code":
+      return "This link has expired or was already used. Please request a new one.";
     case "auth/user-not-found":
     case "auth/wrong-password":
     case "auth/invalid-credential":
@@ -42,6 +46,10 @@ export function authErrorMessage(err: unknown): string {
       return "This domain is not authorized. Add it under Authentication → Settings → Authorized domains (e.g. localhost).";
     case "auth/network-request-failed":
       return "Network error. Check your connection.";
+    case "auth/requires-recent-login":
+      return "For your security, sign in again and retry.";
+    case "auth/user-mismatch":
+      return "That Google account is not the one you are signed in with.";
     case "auth/account-exists-with-different-credential":
       return "An account already exists with this email using a different sign-in method.";
     default:

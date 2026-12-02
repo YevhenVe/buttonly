@@ -8,8 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase/client";
+import { sessionDeadline, signedInAt } from "@/lib/session";
 
 interface AuthContextValue {
   user: User | null;
@@ -37,11 +38,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const unsub = onAuthStateChanged(auth, (u) => {
+    let cancelled = false;
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      const expired =
+        u !== null && sessionDeadline(await signedInAt(u)).at <= Date.now();
+      // Signed out or switched accounts while waiting: a newer call handles it.
+      if (cancelled || auth.currentUser !== u) return;
+      if (expired) {
+        // Fires this listener again with null.
+        await signOut(auth);
+        return;
+      }
       setUser(u);
       setLoading(false);
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [configured]);
 
   const value = useMemo(

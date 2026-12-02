@@ -18,20 +18,23 @@ export default function Home() {
           Customize your avatar, background, buttons, and share bar. Your page
           lives at a personal URL, free for all.
         </p>
-        <div className={styles.ctaRow}>
-          {user ? (
-            <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/dashboard">
-              Open dashboard
-            </Link>
-          ) : (
+        {/* Signed-in users already have "Dashboard" in the header. */}
+        {!user ? (
+          <div className={styles.ctaRow}>
             <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/signup">
               Create your page
             </Link>
-          )}
-          <Link className={styles.btn} href="/login">
-            I already have an account
-          </Link>
-        </div>
+            <Link className={styles.btn} href="/login">
+              I already have an account
+            </Link>
+          </div>
+        ) : null}
+        <p className={styles.tip}>
+          We store only what your page needs: your email, how you sign in,
+          and the content you choose to publish. No ads, no tracking, no data
+          selling. See our <Link href="/privacy">Privacy Policy</Link> and{" "}
+          <Link href="/terms">Terms of Service</Link>.
+        </p>
         {!configured ? (
           <p className={styles.tip}>
             Tip: add Firebase keys to <code>.env.local</code> before signing up.

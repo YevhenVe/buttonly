@@ -99,6 +99,8 @@ export interface PageDocument {
   groups: ButtonGroup[];
   share: ShareLinks;
   shareEnabled: SharePlatform[];
+  /** Terms + Privacy version accepted at sign-up (absent on legacy pages). */
+  consent?: { version: string; acceptedAt: number };
 }
 
 export function defaultTextBackground(

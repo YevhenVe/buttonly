@@ -95,6 +95,48 @@
   text-decoration: underline;
 }
 
+.linkBtn {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: #111;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.consent {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #444;
+  cursor: pointer;
+}
+
+.consent input {
+  margin-top: 0.2rem;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  accent-color: #111;
+}
+
+.consent a,
+.notice a {
+  color: #111;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.notice {
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #666;
+}
+
 .divider {
   text-align: center;
   color: #888;

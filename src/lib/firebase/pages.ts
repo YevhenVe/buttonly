@@ -1,4 +1,5 @@
 import {
+  deleteDoc,
   doc,
   getDoc,
   setDoc,
@@ -15,6 +16,7 @@ import {
   type UsernameDoc,
 } from "../types";
 import { normalizeUsername } from "../validation";
+import { TERMS_VERSION } from "../legal";
 
 function requireDb() {
   const db = getFirebaseDb();
@@ -40,7 +42,11 @@ export async function claimUsernameAndCreatePage(
 ): Promise<PageDocument> {
   const db = requireDb();
   const uname = normalizeUsername(username);
-  const page = createDefaultPage(uid, uname);
+  // Only reachable after the sign-up consent checkbox; recorded as proof.
+  const page: PageDocument = {
+    ...createDefaultPage(uid, uname),
+    consent: { version: TERMS_VERSION, acceptedAt: Date.now() },
+  };
 
   await runTransaction(db, async (tx) => {
     const usernameRef = doc(db, "usernames", uname);
@@ -197,6 +203,14 @@ export async function patchPage(
     ...stripUndefined(partial),
     updatedAt: Date.now(),
   });
+}
+
+/**
+ * Deletes the public page. The usernames/{name} doc is kept on purpose:
+ * handles are never re-issued, so old links can't point to someone else.
+ */
+export async function deletePage(uid: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "pages", uid));
 }
 
 export async function userHasPage(uid: string): Promise<boolean> {

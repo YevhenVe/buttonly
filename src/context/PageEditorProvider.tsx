@@ -17,7 +17,8 @@ import {
 } from "@/lib/firebase/pages";
 import { revalidatePage } from "@/app/actions/revalidate";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import type { PageDocument } from "@/lib/types";
+import { clearDraft, readDraft, saveDraft } from "@/lib/session";
+import { normalizePageDocument, type PageDocument } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -33,6 +34,10 @@ interface PageEditorContextValue {
   replacePage: (page: PageDocument) => void;
   /** Persist current draft to Firestore (only on explicit Save). */
   saveNow: () => Promise<void>;
+  /** Unsaved changes found in this tab, waiting for the user's choice. */
+  pendingDraft: PageDocument | null;
+  restoreDraft: () => void;
+  discardDraft: () => void;
 }
 
 const PageEditorContext = createContext<PageEditorContextValue | null>(null);
@@ -54,6 +59,7 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<PageDocument | null>(null);
 
   const latestRef = useRef<PageDocument | null>(null);
   const lastSavedRef = useRef<PageDocument | null>(null);
@@ -68,6 +74,7 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
       lastSavedKeyRef.current = "";
       queueMicrotask(() => {
         setPageState(null);
+        setPendingDraft(null);
         setLoading(false);
         setIsDirty(false);
         setSaveStatus("idle");
@@ -87,6 +94,12 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
         latestRef.current = doc;
         lastSavedRef.current = doc;
         lastSavedKeyRef.current = doc ? pageContentKey(doc) : "";
+        const draft = doc && readDraft(doc);
+        setPendingDraft(
+          draft && pageContentKey(draft) !== lastSavedKeyRef.current
+            ? normalizePageDocument(draft)
+            : null,
+        );
         setIsDirty(false);
         setSaveStatus("idle");
       })
@@ -133,6 +146,24 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
       setSaveStatus((s) => (s === "saved" ? "idle" : s));
     }
   }, []);
+
+  // Keep unsaved work in this tab until it is saved, restored or discarded.
+  useEffect(() => {
+    if (!page || pendingDraft) return;
+    if (!isDirty) {
+      clearDraft();
+      return;
+    }
+    const timer = setTimeout(() => saveDraft(page), 500);
+    return () => clearTimeout(timer);
+  }, [page, isDirty, pendingDraft]);
+
+  const restoreDraft = useCallback(() => {
+    if (pendingDraft) replacePage(pendingDraft);
+    setPendingDraft(null);
+  }, [pendingDraft, replacePage]);
+
+  const discardDraft = useCallback(() => setPendingDraft(null), []);
 
   const saveNow = useCallback(async () => {
     const doc = latestRef.current;
@@ -207,6 +238,9 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
       setPage,
       replacePage,
       saveNow,
+      pendingDraft,
+      restoreDraft,
+      discardDraft,
     }),
     [
       page,
@@ -218,6 +252,9 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
       setPage,
       replacePage,
       saveNow,
+      pendingDraft,
+      restoreDraft,
+      discardDraft,
     ],
   );
 
