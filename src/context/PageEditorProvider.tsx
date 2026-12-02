@@ -16,6 +16,7 @@ import {
   savePage,
 } from "@/lib/firebase/pages";
 import { revalidatePage } from "@/app/actions/revalidate";
+import { getFirebaseAuth } from "@/lib/firebase/client";
 import type { PageDocument } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 
@@ -159,7 +160,12 @@ export function PageEditorProvider({ children }: { children: ReactNode }) {
         await savePage(toSave, lastSavedRef.current);
         // Invalidate this user's public-page cache tag right after the write
         // succeeds so the owner's public page reflects the latest save.
-        void revalidatePage(toSave.username).catch(() => {
+        // The ID token proves to the server action that this user owns
+        // the handle; read at call time so saveNow keeps no deps.
+        void (async () => {
+          const token = await getFirebaseAuth()?.currentUser?.getIdToken();
+          if (token) await revalidatePage(toSave.username, token);
+        })().catch(() => {
           /* cache invalidation is best-effort; the write already succeeded */
         });
         lastSavedRef.current = toSave;

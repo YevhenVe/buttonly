@@ -62,6 +62,25 @@ export function isValidUrl(raw: string): boolean {
   }
 }
 
+/**
+ * Link data comes straight from Firestore and the rules cannot inspect
+ * nested button URLs, so anything rendered as a link goes through here:
+ * only http(s) survives, `javascript:` / `data:` and junk become null.
+ */
+export function safeHref(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    // Same normalization as the editor, so legacy "example.com" still works;
+    // "javascript:x" becomes "https://javascript:x", which is not a URL.
+    const url = new URL(normalizeUrl(raw));
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getHostname(raw: string): string | null {
   try {
     return new URL(normalizeUrl(raw)).hostname;

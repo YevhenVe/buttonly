@@ -68,15 +68,20 @@ export async function getPageByUid(uid: string): Promise<PageDocument | null> {
   return normalizePageDocument(snap.data() as PageDocument);
 }
 
+/** uid that claimed this handle, or null when it is free. */
+export async function getUsernameOwner(
+  username: string,
+): Promise<string | null> {
+  const db = requireDb();
+  const snap = await getDoc(doc(db, "usernames", normalizeUsername(username)));
+  return snap.exists() ? (snap.data() as UsernameDoc).uid : null;
+}
+
 export async function getPageByUsername(
   username: string,
 ): Promise<PageDocument | null> {
-  const db = requireDb();
-  const uname = normalizeUsername(username);
-  const usernameSnap = await getDoc(doc(db, "usernames", uname));
-  if (!usernameSnap.exists()) return null;
-  const { uid } = usernameSnap.data() as UsernameDoc;
-  return getPageByUid(uid);
+  const uid = await getUsernameOwner(username);
+  return uid ? getPageByUid(uid) : null;
 }
 
 /**
